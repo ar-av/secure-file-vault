@@ -1,0 +1,15 @@
+# Environment Variables (Secrets)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv
+
+# Docker Data
+pg_vault_data/
+minio_vault_data/
+
+# IDEs
+.vscode/

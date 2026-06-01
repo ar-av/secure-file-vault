@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  # 1. Database Layer
+  postgres-db:
+    image: postgres:15-alpine
+    container_name: vault-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_vault_data:/var/lib/postgresql/data
+    networks:
+      - vault-network
+
+  redis-cache:
+    image: redis:7-alpine
+    container_name: vault-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - vault-network      
+
+  # 2. Storage Layer (S3 Simulation)
+  minio-storage:
+    image:  minio/minio:latest
+    container_name: vault-minio
+    ports:
+      - "9000:9000" # API requests
+      - "9001:9001" # Web Console Dashboard
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_SERVER_URL: ${MINIO_EXTERNAL_ENDPOINT}
+      MINIO_REGION_NAME: ${MINIO_REGION_NAME:-us-east-1}
+    volumes:
+      - minio_vault_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - vault-network
+
+  # 3. FastAPI Web API Application Layer
+  web-api:
+    build: ./api
+    container_name: vault-api
+    ports:
+      - "8000:8000" # FastAPI standard port
+    env_file:
+      - .env
+    depends_on:
+      - postgres-db
+      - minio-storage
+      - redis-cache
+    networks:
+      - vault-network
+
+  # 4. Background Cleaner Cron Layer
+  cleanup-worker:
+    build: ./worker
+    container_name: vault-worker
+    env_file:
+      - .env
+    depends_on:
+      - postgres-db
+      - minio-storage
+    networks:
+      - vault-network
+
+volumes:
+  pg_vault_data:    
+  minio_vault_data: 
+
+networks:
+  vault-network:
+    driver: bridge

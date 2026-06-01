@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aegis Vault - Secure Distributed Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen relative overflow-x-hidden">
+
+    <canvas id="bg-canvas" class="absolute top-0 left-0 w-full h-full pointer-events-none opacity-40 z-0"></canvas>
+
+    <div id="login-screen" class="flex items-center justify-center min-h-screen z-10 relative p-4">
+        <div class="bg-slate-800/90 backdrop-blur-md p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-700">
+            <div class="text-center mb-8">
+                <i class="fa-solid fa-shield-halved text-blue-500 text-5xl mb-3"></i>
+                <h1 id="auth-title" class="text-3xl font-extrabold tracking-tighter">Aegis Vault</h1>
+                <p id="auth-subtitle" class="text-slate-400 text-sm mt-1">Authenticate to access your encrypted assets</p>
+            </div>
+            <form id="login-form" class="space-y-5">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Username / Email</label>
+                    <input type="text" id="username" required class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 transition-colors" placeholder="Enter identifier...">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Password</label>
+                    <input type="password" id="password" required class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 transition-colors" placeholder="••••••••">
+                </div>
+                <button type="submit" id="auth-submit-btn" class="w-full bg-blue-600 hover:bg-blue-500 font-semibold py-2.5 rounded-lg transition-colors shadow-lg shadow-blue-900/30 cursor-pointer">
+                    Unlock Vault
+                </button>
+            </form>
+            
+            <div class="text-center mt-6">
+                <button id="toggle-auth-mode" class="text-xs text-blue-400 hover:underline cursor-pointer bg-transparent border-none outline-none">
+                    Don't have an account? Create one
+                </button>
+            </div>
+            
+            <p id="login-error" class="text-red-400 text-sm mt-4 text-center hidden"></p>
+        </div>
+    </div>
+
+    <div id="dashboard-screen" class="hidden container mx-auto px-4 py-8 max-w-6xl z-10 relative">
+        <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-6 mb-8">
+            <div>
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-shield-halved text-blue-500 text-3xl"></i>
+                    <h1 class="text-3xl font-extrabold tracking-tighter">Aegis Vault</h1>
+                </div>
+                <p class="text-slate-400 text-sm mt-1">Logged in as: <span id="user-display" class="text-blue-400 font-medium"></span></p>
+            </div>
+            <button id="logout-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-right-from-bracket"></i> Lock Vault
+            </button>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <div class="bg-slate-800/80 backdrop-blur-md p-6 rounded-2xl border border-slate-700 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-2 flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up text-blue-400"></i> Stream Ingestion</h3>
+                    <p class="text-slate-400 text-xs mb-4">Files are piped chunk-by-chunk directly into secure object storage pipelines.</p>
+                </div>
+                <div class="space-y-4">
+                    <input type="file" id="file-input" class="hidden">
+                    <div id="drop-zone" class="border-2 border-dashed border-slate-600 hover:border-blue-500 rounded-xl p-6 text-center cursor-pointer transition-colors bg-slate-900/50">
+                        <i class="fa-solid fa-file-arrow-up text-slate-400 text-3xl mb-2" id="upload-icon"></i>
+                        <p class="text-sm font-medium text-slate-300" id="upload-text">Click or Drag File Here</p>
+                    </div>
+                    <button id="upload-btn" disabled class="w-full bg-blue-600 disabled:bg-slate-700 disabled:text-slate-400 hover:bg-blue-500 font-semibold py-2 rounded-lg transition-colors cursor-pointer">
+                        Execute Pipe Upload
+                    </button>
+                    <div id="upload-status" class="text-xs text-center font-medium"></div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/80 backdrop-blur-md p-6 rounded-2xl border border-slate-700 lg:col-span-2 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><i class="fa-solid fa-chart-pie text-emerald-400"></i> Quota Allocation Tracker</h3>
+                    <div class="grid grid-cols-3 gap-4 mb-6">
+                        <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                            <span class="block text-xs uppercase text-slate-400 tracking-wider">Space Allocated</span>
+                            <span class="text-xl font-bold mt-1 block" id="quota-total">0 GB</span>
+                        </div>
+                        <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                            <span class="block text-xs uppercase text-slate-400 tracking-wider">Space Consumed</span>
+                            <span class="text-xl font-bold mt-1 block text-emerald-400" id="quota-used">0 MB</span>
+                        </div>
+                        <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                            <span class="block text-xs uppercase text-slate-400 tracking-wider">Remaining Free</span>
+                            <span class="text-xl font-bold mt-1 block text-blue-400" id="quota-free">0 GB</span>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-2">
+                        <span class="text-slate-400">Volumetric Usage:</span>
+                        <span id="quota-percentage" class="text-emerald-400">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-900 rounded-full h-3 overflow-hidden border border-slate-800">
+                        <div id="quota-progress-bar" class="bg-gradient-to-r from-emerald-500 to-blue-500 h-full w-0 transition-all duration-500"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700 overflow-hidden shadow-xl">
+            <div class="px-6 py-4 border-b border-slate-700 bg-slate-800/50 flex justify-between items-center">
+                <h3 class="font-bold text-lg flex items-center gap-2"><i class="fa-solid fa-list-check text-indigo-400"></i> Ledger Asset Inventory</h3>
+                <span class="bg-slate-900 text-xs px-2.5 py-1 rounded-full border border-slate-700 font-semibold text-slate-400" id="file-count-badge">0 Assets</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-900/60 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-700">
+                            <th class="px-6 py-3.5">Filename</th>
+                            <th class="px-6 py-3.5">Mime Type</th>
+                            <th class="px-6 py-3.5">Size</th>
+                            <th class="px-6 py-3.5">Uploaded Temporal Vector</th>
+                            <th class="px-6 py-3.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="files-table-body" class="divide-y divide-slate-800 text-sm">
+                    </tbody>
+                </table>
+                <div id="empty-state" class="p-12 text-center text-slate-500 hidden">
+                    <i class="fa-regular fa-folder-open text-5xl mb-3 block text-slate-600"></i>
+                    No active assets logged in your cloud inventory.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Using localhost is more reliable for local development
+        const API_URL = "http://localhost:8000";
+        let token = localStorage.getItem("vault_token");
+        let activeFileToUpload = null;
+
+        // Form Context Switch State Pointer
+        let isLoginMode = true;
+
+        // UI DOM Access Pointers
+        const loginScreen = document.getElementById("login-screen");
+        const dashboardScreen = document.getElementById("dashboard-screen");
+        const loginForm = document.getElementById("login-form");
+        const loginError = document.getElementById("login-error");
+        const userDisplay = document.getElementById("user-display");
+        const logoutBtn = document.getElementById("logout-btn");
+        const dropZone = document.getElementById("drop-zone");
+        const fileInput = document.getElementById("file-input");
+        const uploadBtn = document.getElementById("upload-btn");
+        const uploadText = document.getElementById("upload-text");
+        const uploadStatus = document.getElementById("upload-status");
+        const filesTableBody = document.getElementById("files-table-body");
+        const emptyState = document.getElementById("empty-state");
+
+        // Auth Form Mutation Pointers
+        const authTitle = document.getElementById("auth-title");
+        const authSubtitle = document.getElementById("auth-subtitle");
+        const authSubmitBtn = document.getElementById("auth-submit-btn");
+        const toggleAuthBtn = document.getElementById("toggle-auth-mode");
+
+        // App State Init Router
+        if (token) { showDashboard(); } else { showLogin(); }
+
+        function showLogin() {
+            loginScreen.classList.remove("hidden");
+            dashboardScreen.classList.add("hidden");
+        }
+
+        function showDashboard() {
+            loginScreen.classList.add("hidden");
+            dashboardScreen.classList.remove("hidden");
+            fetchProfile();
+            fetchDashboardData();
+        }
+
+        // Toggle authentication view context state loop
+        toggleAuthBtn.addEventListener("click", () => {
+            isLoginMode = !isLoginMode;
+            loginError.classList.add("hidden");
+            loginForm.reset();
+
+            if (isLoginMode) {
+                authTitle.textContent = "Aegis Vault";
+                authSubtitle.textContent = "Authenticate to access your encrypted assets";
+                authSubmitBtn.textContent = "Unlock Vault";
+                toggleAuthBtn.textContent = "Don't have an account? Create one";
+            } else {
+                authTitle.textContent = "Create Account";
+                authSubtitle.textContent = "Register a new security ledger identification node";
+                authSubmitBtn.textContent = "Initialize Node Profile";
+                toggleAuthBtn.textContent = "Already registered? Lock back into portal";
+            }
+        });
+
+        // 1. Session Authentication Engine (Unified Flow)
+        loginForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            loginError.classList.add("hidden");
+            
+            const usernameInput = document.getElementById("username").value;
+            const passwordInput = document.getElementById("password").value;
+
+            const formData = new FormData();
+            formData.append("username", usernameInput);
+            formData.append("password", passwordInput);
+
+            try {
+                if (isLoginMode) {
+                    // Route: Login Execution Token Pipeline
+                    const response = await fetch(`${API_URL}/login`, { method: "POST", body: formData });
+                    if (response.status === 429) throw new Error("Rate limiting active. Halt authentication requests.");
+                    if (!response.ok) throw new Error("Cryptographic verification failed. Check credentials.");
+                    
+                    const data = await response.json();
+                    token = data.access_token;
+                    localStorage.setItem("vault_token", token);
+                    showDashboard();
+                } else {
+                    // Route: Registration Engine Core (Expects JSON)
+                    const regResponse = await fetch(`${API_URL}/register`, { 
+                        method: "POST", 
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email: usernameInput, password: passwordInput })
+                    });
+
+                    if (regResponse.status === 429) throw new Error("Rate limiting active. Too many signup attempts.");
+                    if (!regResponse.ok) {
+                        const errorData = await regResponse.json();
+                        throw new Error(errorData.detail || "Registration processing failure.");
+                    }
+                    // Direct Auth Handshake Escalation: Auto-login after successful entry creation
+                    const loginResponse = await fetch(`${API_URL}/login`, { method: "POST", body: formData });
+                    if (!loginResponse.ok) throw new Error("Auto-login pipeline verification failure.");
+                    
+                    const data = await loginResponse.json();
+                    token = data.access_token;
+                    localStorage.setItem("vault_token", token);
+                    
+                    // Revert visual mode variables clean
+                    isLoginMode = true;
+                    authTitle.textContent = "Aegis Vault";
+                    authSubtitle.textContent = "Authenticate to access your encrypted assets";
+                    authSubmitBtn.textContent = "Unlock Vault";
+                    toggleAuthBtn.textContent = "Don't have an account? Create one";
+
+                    showDashboard();
+                }
+            } catch (err) {
+                loginError.textContent = err.message;
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        logoutBtn.addEventListener("click", () => {
+            localStorage.removeItem("vault_token");
+            token = null;
+            showLogin();
+        });
+
+        // 2. Profile Fetch Gateway
+        async function fetchProfile() {
+            try {
+                const res = await fetch(`${API_URL}/users/me`, { headers: { "Authorization": `Bearer ${token}` } });
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                userDisplay.textContent = data.email;
+            } catch { logoutBtn.click(); }
+        }
+
+        // 3. Core Dashboard Data Assembly & Rendering Engine
+        async function fetchDashboardData() {
+            try {
+                const res = await fetch(`${API_URL}/files`, { headers: { "Authorization": `Bearer ${token}` } });
+                const data = await res.json();
+
+                const summary = data.storage_summary;
+                const allocatedGB = summary.total_quota_bytes / 1024 / 1024 / 1024;
+                const remainingGB = summary.remaining_bytes / 1024 / 1024 / 1024;
+                const usedMB = summary.used_bytes / 1024 / 1024;
+
+                document.getElementById("quota-total").textContent = allocatedGB.toFixed(1) + " GB";
+                document.getElementById("quota-used").textContent = usedMB.toFixed(2) + " MB";
+                
+                // Real-time Precision Calculation Fix
+                if (remainingGB < allocatedGB && remainingGB > 0) {
+                    document.getElementById("quota-free").textContent = remainingGB.toFixed(2) + " GB";
+                } else {
+                    document.getElementById("quota-free").textContent = remainingGB.toFixed(1) + " GB";
+                }
+
+                document.getElementById("quota-percentage").textContent = summary.used_percentage + "%";
+                document.getElementById("quota-progress-bar").style.width = `${summary.used_percentage}%`;
+                document.getElementById("file-count-badge").textContent = `${data.files_count} Assets`;
+
+                filesTableBody.innerHTML = "";
+                if (data.files.length === 0) {
+                    emptyState.classList.remove("hidden");
+                } else {
+                    emptyState.classList.add("hidden");
+                    data.files.forEach(file => {
+                        const row = document.createElement("tr");
+                        row.className = "hover:bg-slate-900/40 transition-colors border-b border-slate-800/50";
+                        row.innerHTML = `
+                            <td class="px-6 py-4 font-semibold text-slate-200 flex items-center gap-2">
+                                <i class="${getFileIcon(file.mime_type)} text-slate-400"></i> ${file.filename}
+                            </td>
+                            <td class="px-6 py-4 text-xs font-mono text-slate-400">${file.mime_type}</td>
+                            <td class="px-6 py-4 text-slate-300">${(file.size_bytes / 1024).toFixed(1)} KB</td>
+                            <td class="px-6 py-4 text-xs text-slate-400">${new Date(file.uploaded_at).toLocaleString()}</td>
+                            <td class="px-6 py-4 text-right space-x-2">
+                                <button onclick="triggerDownload('${file.file_id}')" class="bg-blue-600/20 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/30 text-xs px-3 py-1.5 rounded-md transition-all cursor-pointer">
+                                    <i class="fa-solid fa-download"></i> Download
+                                </button>
+                                <button onclick="triggerSoftDelete('${file.file_id}')" class="bg-red-600/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/20 text-xs p-1.5 rounded-md transition-all cursor-pointer">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </td>
+                        `;
+                        filesTableBody.appendChild(row);
+                    });
+                }
+            } catch (err) { console.error("Metrics loop synchronization error", err); }
+        }
+
+        // 4. Zero-Copy Upload Interface Management
+        dropZone.addEventListener("click", () => fileInput.click());
+        dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("border-blue-500"); });
+        dropZone.addEventListener("dragleave", () => dropZone.classList.remove("border-blue-500"));
+        dropZone.addEventListener("drop", (e) => {
+            e.preventDefault();
+            dropZone.classList.remove("border-blue-500");
+            if (e.dataTransfer.files.length) handleFileSelection(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener("change", (e) => { if (e.target.files.length) handleFileSelection(e.target.files[0]); });
+
+        function handleFileSelection(file) {
+            activeFileToUpload = file;
+            uploadText.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+            document.getElementById("upload-icon").className = "fa-solid fa-file-circle-check text-blue-400 text-3xl mb-2";
+            uploadBtn.disabled = false;
+        }
+
+        uploadBtn.addEventListener("click", async () => {
+            if (!activeFileToUpload) return;
+            uploadBtn.disabled = true;
+            uploadStatus.className = "text-xs text-center font-medium text-blue-400 animate-pulse";
+            uploadStatus.textContent = "Streaming packets along transit line...";
+
+            const payload = new FormData();
+            payload.append("uploaded_file", activeFileToUpload);
+
+            try {
+                const res = await fetch(`${API_URL}/files/upload`, {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${token}` },
+                    body: payload
+                });
+                
+                if (res.status === 429) throw new Error("Rate limiting threshold active. Halt spam requests.");
+                if (!res.ok) throw new Error("Stream connection severed by storage node.");
+
+                uploadStatus.className = "text-xs text-center font-medium text-emerald-400";
+                uploadStatus.textContent = "Pipeline flush complete. File synchronized.";
+                resetUploadBox();
+                fetchDashboardData();
+            } catch (err) {
+                uploadStatus.className = "text-xs text-center font-medium text-red-400";
+                uploadStatus.textContent = err.message;
+                uploadBtn.disabled = false;
+            }
+        });
+
+        function resetUploadBox() {
+            activeFileToUpload = null;
+            setTimeout(() => {
+                uploadText.textContent = "Click or Drag File Here";
+                document.getElementById("upload-icon").className = "fa-solid fa-file-arrow-up text-slate-400 text-3xl mb-2";
+                uploadStatus.textContent = "";
+            }, 3000);
+        }
+
+        // 5. Download Pre-signed Hook Extraction
+        async function triggerDownload(fileId) {
+            try {
+                const res = await fetch(`${API_URL}/files/download/${fileId}`, { headers: { "Authorization": `Bearer ${token}` } });
+                const data = await res.json();
+                window.open(data.download_url, "_blank");
+            } catch (err) { alert("Failed to fetch download credentials vector."); }
+        }
+
+        // 6. Asynchronous Soft Delete Hook Inversion
+        async function triggerSoftDelete(fileId) {
+            if (!confirm("Are you sure you want to mark this asset for background destruction?")) return;
+            try {
+                const res = await fetch(`${API_URL}/files/${fileId}`, { method: "DELETE", headers: { "Authorization": `Bearer ${token}` } });
+                if (res.ok) { fetchDashboardData(); }
+            } catch (err) { console.error("Pipeline removal transaction failure", err); }
+        }
+
+        function getFileIcon(mime) {
+            if (mime.includes("image")) return "fa-solid fa-file-image text-emerald-400";
+            if (mime.includes("pdf")) return "fa-solid fa-file-pdf text-red-400";
+            if (mime.includes("video")) return "fa-solid fa-file-video text-purple-400";
+            if (mime.includes("text")) return "fa-solid fa-file-lines text-blue-400";
+            return "fa-solid fa-file-shield text-slate-400";
+        }
+
+        // ==========================================
+        //   DISTRIBUTED CONSTELLATION ENGINE (BG)
+        // ==========================================
+        const canvas = document.getElementById("bg-canvas");
+        const ctx = canvas.getContext("2d");
+
+        let particles = [];
+        const particleCount = 75; 
+        const connectionDistance = 120;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.vx = (Math.random() - 0.5) * 0.6; 
+                this.vy = (Math.random() - 0.5) * 0.6; 
+                this.radius = Math.random() * 2 + 1;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(59, 130, 246, 0.7)"; 
+                ctx.fill();
+            }
+        }
+
+        for (let i = 0; i < particleCount; i++) {
+            particles.push(new Particle());
+        }
+
+        function animateNetworkLayer() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist < connectionDistance) {
+                        const alpha = (1 - dist / connectionDistance) * 0.25;
+                        ctx.beginPath();
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.strokeStyle = `rgba(59, 130, 246, ${alpha})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animateNetworkLayer);
+        }
+
+        animateNetworkLayer();
+    </script>
+</body>
+</html>
